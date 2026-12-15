@@ -6,30 +6,47 @@ TOKEN = os.getenv("BOT_TOKEN")
 CHAT_ID = os.getenv("CHAT_ID")
 BASE = f"https://api.telegram.org/bot{TOKEN}"
 
+# MASOKO YOTE - SIO GOLD PEKEE
+PAIRS = [
+    ("GOLD", "PAXGUSDT"),
+    ("EUR/USD", "EURUSDT"),
+    ("GBP/USD", "GBPUSDT"),
+    ("BTC/USD", "BTCUSDT"),
+    ("ETH/USD", "ETHUSDT"),
+    ("SOL/USD", "SOLUSDT"),
+]
+
 def send(chat_id, msg):
     try:
         requests.get(f"{BASE}/sendMessage", params={"chat_id": chat_id, "text": msg})
     except: pass
 
-def get_gold():
-    r = requests.get("https://api.binance.com/api/v3/klines?symbol=PAXGUSDT&interval=5m&limit=15").json()
-    closes = [float(x[4]) for x in r]
-    gains = sum(max(closes[i]-closes[i-1], 0) for i in range(1, len(closes)))
-    losses = sum(max(closes[i-1]-closes[i], 0) for i in range(1, len(closes)))
-    if losses == 0:
-        return 70, closes[-1]
-    rs = gains / losses
-    rsi = 100 - (100 / (1 + rs))
-    return rsi, closes[-1]
+def get_rsi(symbol):
+    try:
+        r = requests.get(f"https://api.binance.com/api/v3/klines?symbol={symbol}&interval=5m&limit=15").json()
+        closes = [float(x[4]) for x in r]
+        gains = sum(max(closes[i]-closes[i-1], 0) for i in range(1, len(closes)))
+        losses = sum(max(closes[i-1]-closes[i], 0) for i in range(1, len(closes)))
+        if losses == 0:
+            return 70, closes[-1]
+        rs = gains / losses
+        rsi = 100 - (100 / (1 + rs))
+        return rsi, closes[-1]
+    except:
+        return 50, 0
 
-def check_signal():
-    rsi, price = get_gold()
-    if rsi < 30:
-        return f"🟢 BUY GOLD - M5\nPrice: {price:.2f}\nRSI: {rsi:.1f}\nIngia Quotex - BUY - $2 - Muda 5 min"
-    elif rsi > 70:
-        return f"🔴 SELL GOLD - M5\nPrice: {price:.2f}\nRSI: {rsi:.1f}\nIngia Quotex - SELL - $2 - Muda 5 min"
-    else:
-        return f"🟡 WAIT GOLD - M5\nPrice: {price:.2f}\nRSI: {rsi:.1f}\nNgoja ishara safi, usingie"
+def check_all():
+    out = "📊 ISHARA ZOTE - M5 - $2\n\n"
+    for name, symbol in PAIRS:
+        rsi, price = get_rsi(symbol)
+        if rsi < 30:
+            out += f"🟢 BUY {name} | {price:.2f} | RSI {rsi:.1f}\n"
+        elif rsi > 70:
+            out += f"🔴 SELL {name} | {price:.2f} | RSI {rsi:.1f}\n"
+        else:
+            out += f"🟡 WAIT {name} | {price:.2f} | RSI {rsi:.1f}\n"
+    out += "\nIngia Quotex - Muda 5 min - $2"
+    return out
 
 def telegram_loop():
     offset = 0
@@ -42,9 +59,9 @@ def telegram_loop():
                 text = msg.get("text", "")
                 cid = msg.get("chat", {}).get("id")
                 if text == "/start":
-                    send(cid, "👋 Karibu MWAKI-PRO\nBot ya GOLD - M5\nAndika /signal kupata ishara\nNitakutumia ishara kila dakika 5")
+                    send(cid, "👋 Karibu MWAKI-PRO\nBot Masoko Yote - M5\nGOLD, EUR/USD, GBP/USD, BTC, ETH, SOL\nAndika /signal kupata ishara zote")
                 elif text == "/signal":
-                    send(cid, check_signal())
+                    send(cid, check_all())
         except: pass
         time.sleep(2)
 
@@ -52,7 +69,7 @@ def auto_loop():
     while True:
         try:
             if CHAT_ID:
-                send(CHAT_ID, check_signal())
+                send(CHAT_ID, check_all())
         except: pass
         time.sleep(300)
 
