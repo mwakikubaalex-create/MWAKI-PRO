@@ -11,7 +11,7 @@ def home():
 
 def get_gold():
     try:
-        r = requests.get("https://api.binance.com/api/v3/klines?symbol=PAXGUSDT&interval=15m&limit=15", timeout=10).json()
+        r = requests.get("https://api.binance.com/api/v3/klines?symbol=PAXGUSDT&interval=5m&limit=15", timeout=10).json()
         closes = [float(x[4]) for x in r]
         price = closes[-1]
         gains=[]; losses=[]
