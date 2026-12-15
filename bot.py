@@ -6,7 +6,6 @@ TOKEN = os.getenv("BOT_TOKEN")
 CHAT_ID = os.getenv("CHAT_ID")
 BASE = f"https://api.telegram.org/bot{TOKEN}"
 
-# MASOKO YOTE - SIO GOLD PEKEE
 PAIRS = [
     ("GOLD", "PAXGUSDT"),
     ("EUR/USD", "EURUSDT"),
@@ -30,8 +29,7 @@ def get_rsi(symbol):
         if losses == 0:
             return 70, closes[-1]
         rs = gains / losses
-        rsi = 100 - (100 / (1 + rs))
-        return rsi, closes[-1]
+        return 100 - (100 / (1 + rs)), closes[-1]
     except:
         return 50, 0
 
@@ -77,13 +75,9 @@ def auto_loop():
 def home():
     return "MWAKI-PRO Bot is Live!"
 
-@app.route("/start")
-def start():
-    threading.Thread(target=auto_loop, daemon=True).start()
-    threading.Thread(target=telegram_loop, daemon=True).start()
-    return "Bot Started"
+# HII NDIO FIX - Inawasha bot yenyewe Render ikianza
+threading.Thread(target=telegram_loop, daemon=True).start()
+threading.Thread(target=auto_loop, daemon=True).start()
 
 if __name__ == "__main__":
-    threading.Thread(target=telegram_loop, daemon=True).start()
-    threading.Thread(target=auto_loop, daemon=True).start()
     app.run(host="0.0.0.0", port=10000)
