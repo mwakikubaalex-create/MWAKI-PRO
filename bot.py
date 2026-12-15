@@ -5,63 +5,57 @@ from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
 
 TOKEN = os.getenv("BOT_TOKEN")
-
-PAIRS = ["XAU/USD", "EUR/USD", "GBP/USD", "USD/JPY", "BTC/USD"]
+PAIRS = ["XAU/USD", "EUR/USD"]
+NL = chr(10)
 
 def get_price(pair):
     try:
         if pair == "XAU/USD":
             r = requests.get("https://data-asg.goldprice.org/dbXRates/USD", timeout=10).json()
-            # goldprice inatoa bei kwa ounce 1
             return float(r['items'][0]['xauPrice'])
-        elif pair == "BTC/USD":
-            r = requests.get("https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT", timeout=10).json()
-            return float(r['price'])
         else:
-            base = pair.split("/")[0]
-            quote = pair.split("/")[1]
-            if quote == "USD":
-                r = requests.get(f"https://open.er-api.com/v6/latest/{base}", timeout=10).json()
-                return float(r['rates']['USD'])
-            else: # USD/JPY
-                r = requests.get(f"https://open.er-api.com/v6/latest/USD", timeout=10).json()
-                return float(r['rates']['JPY'])
+            r = requests.get("https://open.er-api.com/v6/latest/EUR", timeout=10).json()
+            return float(r['rates']['USD'])
     except Exception as e:
-        print(f"Error {pair}: {e}")
+        print("Error " + pair + ": " + str(e))
         return 0.0
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        "🔥 Karibu MWAKI PRO BOT 🔥\n\n"
-        "Tuma /signal kupata ishara\n"
-        "Tuma /pairs kuona jozi"
-    )
+    txt = "Karibu MWAKI PRO BOT" + NL + NL + "Tuma /signal kupata ishara 2" + NL + "Tuma /pairs kuona jozi"
+    await update.message.reply_text(txt)
 
 async def pairs(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    text = "📊 JOZI ZINAZOPATIKANA:\n\n"
-    for p in PAIRS:
-        text += f"• {p}\n"
-    await update.message.reply_text(text)
+    txt = "JOZI 2 TU:" + NL + NL + "XAU/USD - GOLD" + NL + "EUR/USD" + NL
+    await update.message.reply_text(txt)
 
 async def signal(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    msg = "🔥 MWAKI PRO - ISHARA ZOTE 🔥\n\n"
+    msg = "MWAKI PRO - ISHARA 2" + NL + NL
     for pair in PAIRS:
         price = get_price(pair)
         if price == 0.0:
-            msg += f"{pair} : Soko limefungwa / Hakuna data sasa\n\n"
+            msg = msg + pair + " : Hakuna data sasa" + NL + NL
             continue
-
-        direction = random.choice(["BUY ⬆️", "SELL ⬇️"])
-        if direction.startswith("BUY"):
+        direction = random.choice(["BUY", "SELL"])
+        if direction == "BUY":
             tp = price * 1.002
             sl = price * 0.998
         else:
             tp = price * 0.998
             sl = price * 1.002
-
-        if pair == "USD/JPY":
-            msg += f"📌 {pair}\nBei: {price:.2f}\nIshara: {direction}\nTP: {tp:.2f}\nSL: {sl:.2f}\n\n"
-        elif pair == "XAU/USD" or pair == "BTC/USD":
-            msg += f"📌 {pair}\nBei: {price:.2f}\nIshara: {direction}\nTP: {tp:.2f}\nSL: {sl:.2f}\n\n"
+        if pair == "XAU/USD":
+            msg = msg + pair + " - GOLD" + NL + "Bei: " + str(round(price, 2)) + NL + "Ishara: " + direction + NL + "TP: " + str(round(tp, 2)) + NL + "SL: " + str(round(sl, 2)) + NL + NL
         else:
-            msg += f"📌 {pair}\nBei: {price:.5f}\nIshara:
+            msg = msg + pair + NL + "Bei: " + str(round(price, 5)) + NL + "Ishara: " + direction + NL + "TP: " + str(round(tp, 5)) + NL + "SL: " + str(round(sl, 5)) + NL + NL
+    msg = msg + "Wewe ndiyo unaamua kuingia trade au la."
+    await update.message.reply_text(msg)
+
+def main():
+    app = ApplicationBuilder().token(TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("pairs", pairs))
+    app.add_handler(CommandHandler("signal", signal))
+    print("Bot inaanza...")
+    app.run_polling()
+
+if __name__ == "__main__":
+    main()
