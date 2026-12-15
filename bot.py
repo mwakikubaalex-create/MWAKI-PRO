@@ -1,83 +1,79 @@
-import os, time, threading, requests
+import os
+import requests
 from flask import Flask
+from threading import Thread
+from telegram import Update
+from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
 
-app = Flask(__name__)
-TOKEN = os.getenv("BOT_TOKEN")
-CHAT_ID = os.getenv("CHAT_ID")
-BASE = f"https://api.telegram.org/bot{TOKEN}"
+BOT_TOKEN = os.getenv("BOT_TOKEN")
 
 PAIRS = [
-    ("GOLD", "PAXGUSDT"),
-    ("EUR/USD", "EURUSDT"),
-    ("GBP/USD", "GBPUSDT"),
-    ("BTC/USD", "BTCUSDT"),
-    ("ETH/USD", "ETHUSDT"),
-    ("SOL/USD", "SOLUSDT"),
+    ("GOLD", "GC=F"),
+    ("EUR/USD", "EURUSD=X"),
+    ("GBP/JPY", "GBPJPY=X"),
+    ("BTC/USD", "BTC-USD"),
 ]
 
-def send(chat_id, msg):
-    try:
-        requests.get(f"{BASE}/sendMessage", params={"chat_id": chat_id, "text": msg})
-    except: pass
+# KEEP ALIVE KWA RENDER
+app = Flask('')
+@app.route('/')
+def home():
+    return "MWAKI-PRO BOT IS LIVE"
+def run():
+    app.run(host='0.0.0.0', port=8080)
+def keep_alive():
+    t = Thread(target=run)
+    t.start()
 
 def get_rsi(symbol):
     try:
-        r = requests.get(f"https://api.binance.com/api/v3/klines?symbol={symbol}&interval=5m&limit=15").json()
-        closes = [float(x[4]) for x in r]
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=1d&interval=5m"
+        headers = {"User-Agent": "Mozilla/5.0"}
+        r = requests.get(url, headers=headers, timeout=10).json()
+        closes = r["chart"]["result"][0]["indicators"]["quote"][0]["close"]
+        closes = [c for c in closes if c is not None][-30:]
+        if len(closes) < 15:
+            return 50, 0
         gains = sum(max(closes[i]-closes[i-1], 0) for i in range(1, len(closes)))
         losses = sum(max(closes[i-1]-closes[i], 0) for i in range(1, len(closes)))
         if losses == 0:
             return 70, closes[-1]
         rs = gains / losses
-        return 100 - (100 / (1 + rs)), closes[-1]
+        rsi = 100 - (100 / (1 + rs))
+        return rsi, closes[-1]
     except:
         return 50, 0
 
-def check_all():
-    out = "📊 ISHARA ZOTE - M5 - $2\n\n"
+def get_signal(rsi):
+    if rsi >= 70:
+        return "🔴 SELL"
+    if rsi <= 30:
+        return "🟢 BUY"
+    return "🟡 WAIT"
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    msg = (
+        "🔥 **Karibu MWAKI-PRO**\n"
+        "💹 Bot Masoko Yote - M5\n\n"
+        "Amri:\n"
+        "/signal - Pata Ishara\n"
+        "/start - Anza"
+    )
+    await update.message.reply_text(msg, parse_mode="Markdown")
+
+async def signal(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    text = "📊 **MWAKI-PRO SIGNALS (M5)**\n\n"
     for name, symbol in PAIRS:
         rsi, price = get_rsi(symbol)
-        if rsi < 30:
-            out += f"🟢 BUY {name} | {price:.2f} | RSI {rsi:.1f}\n"
-        elif rsi > 70:
-            out += f"🔴 SELL {name} | {price:.2f} | RSI {rsi:.1f}\n"
-        else:
-            out += f"🟡 WAIT {name} | {price:.2f} | RSI {rsi:.1f}\n"
-    out += "\nIngia Quotex - Muda 5 min - $2"
-    return out
-
-def telegram_loop():
-    offset = 0
-    while True:
-        try:
-            r = requests.get(f"{BASE}/getUpdates", params={"offset": offset, "timeout": 30}).json()
-            for u in r.get("result", []):
-                offset = u["update_id"] + 1
-                msg = u.get("message", {})
-                text = msg.get("text", "")
-                cid = msg.get("chat", {}).get("id")
-                if text == "/start":
-                    send(cid, "👋 Karibu MWAKI-PRO\nBot Masoko Yote - M5\nGOLD, EUR/USD, GBP/USD, BTC, ETH, SOL\nAndika /signal kupata ishara zote")
-                elif text == "/signal":
-                    send(cid, check_all())
-        except: pass
-        time.sleep(2)
-
-def auto_loop():
-    while True:
-        try:
-            if CHAT_ID:
-                send(CHAT_ID, check_all())
-        except: pass
-        time.sleep(300)
-
-@app.route("/")
-def home():
-    return "MWAKI-PRO Bot is Live!"
-
-# HII NDIO FIX - Inawasha bot yenyewe Render ikianza
-threading.Thread(target=telegram_loop, daemon=True).start()
-threading.Thread(target=auto_loop, daemon=True).start()
+        sig = get_signal(rsi)
+        text += f"{name} | {sig} | {price:.2f} | RSI {rsi:.1f}\n"
+    text += "\n⚠️ Sio ushauri wa kifedha"
+    await update.message.reply_text(text, parse_mode="Markdown")
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=10000)
+    keep_alive()
+    app_bot = ApplicationBuilder().token(BOT_TOKEN).build()
+    app_bot.add_handler(CommandHandler("start", start))
+    app_bot.add_handler(CommandHandler("signal", signal))
+    print("MWAKI-PRO BOT STARTED")
+    app_bot.run_polling()
