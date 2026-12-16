@@ -1,61 +1,76 @@
-import os
-import requests
-import random
-from telegram import Update
-from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
+import os, time, threading, requests
+from flask import Flask
+from datetime import datetime
 
+app = Flask(__name__)
 TOKEN = os.getenv("BOT_TOKEN")
-PAIRS = ["XAU/USD", "EUR/USD"]
-NL = chr(10)
+CHAT_ID = os.getenv("CHAT_ID")
 
-def get_price(pair):
+PAIRS = {
+    "EUR/USD": "EURUSD=X",
+    "GBP/USD": "GBPUSD=X",
+    "EUR/GBP": "EURGBP=X",
+    "AUD/USD": "AUDUSD=X",
+    "XAU/USD": "GC=F",
+    "USD/JPY": "USDJPY=X",
+}
+
+def send(msg):
     try:
-        if pair == "XAU/USD":
-            r = requests.get("https://data-asg.goldprice.org/dbXRates/USD", timeout=10).json()
-            return float(r['items'][0]['xauPrice'])
-        else:
-            r = requests.get("https://open.er-api.com/v6/latest/EUR", timeout=10).json()
-            return float(r['rates']['USD'])
-    except Exception as e:
-        print("Error " + pair + ": " + str(e))
-        return 0.0
+        requests.get(f"https://api.telegram.org/bot{TOKEN}/sendMessage?chat_id={CHAT_ID}&text={msg}&parse_mode=HTML")
+    except: pass
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    txt = "Karibu MWAKI PRO BOT" + NL + NL + "Tuma /signal kupata ishara 2" + NL + "Tuma /pairs kuona jozi"
-    await update.message.reply_text(txt)
+def get_data(symbol):
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=5m&range=1d"
+    headers = {"User-Agent": "Mozilla/5.0"}
+    r = requests.get(url, headers=headers, timeout=15).json()
+    closes = r['chart']['result'][0]['indicators']['quote'][0]['close']
+    closes = [p for p in closes if p is not None]
+    if len(closes) < 20:
+        return None
+    gains = sum(max(closes[i]-closes[i-1], 0) for i in range(1, len(closes)))
+    losses = sum(max(closes[i-1]-closes[i], 0) for i in range(1, len(closes)))
+    rsi = 70 if losses == 0 else 100 - (100 / (1 + (gains/losses)))
+    ema = sum(closes[-20:]) / 20
+    return rsi, closes[-1], ema
 
-async def pairs(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    txt = "JOZI 2 TU:" + NL + NL + "XAU/USD - GOLD" + NL + "EUR/USD" + NL
-    await update.message.reply_text(txt)
+def check_all():
+    now = datetime.now().strftime("%H:%M")
+    for name, symbol in PAIRS.items():
+        try:
+            data = get_data(symbol)
+            if not data: continue
+            rsi, price, ema = data
+            # Pip size
+            pip = 0.01 if "JPY" in name else 0.0001
+            if "XAU" in name: pip = 1.0
+            tp_dist = 30 * pip if "XAU" not in name else 3.30
+            sl_dist = 20 * pip if "XAU" not in name else 3.10
 
-async def signal(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    msg = "MWAKI PRO - ISHARA 2" + NL + NL
-    for pair in PAIRS:
-        price = get_price(pair)
-        if price == 0.0:
-            msg = msg + pair + " : Hakuna data sasa" + NL + NL
-            continue
-        direction = random.choice(["BUY", "SELL"])
-        if direction == "BUY":
-            tp = price * 1.002
-            sl = price * 0.998
-        else:
-            tp = price * 0.998
-            sl = price * 1.002
-        if pair == "XAU/USD":
-            msg = msg + pair + " - GOLD" + NL + "Bei: " + str(round(price, 2)) + NL + "Ishara: " + direction + NL + "TP: " + str(round(tp, 2)) + NL + "SL: " + str(round(sl, 2)) + NL + NL
-        else:
-            msg = msg + pair + NL + "Bei: " + str(round(price, 5)) + NL + "Ishara: " + direction + NL + "TP: " + str(round(tp, 5)) + NL + "SL: " + str(round(sl, 5)) + NL + NL
-    msg = msg + "Wewe ndiyo unaamua kuingia trade au la."
-    await update.message.reply_text(msg)
+            if rsi < 30 and price > ema:
+                conf = min(int(70 + (30 - rsi)), 92)
+                send(f"🟢 <b>BUY - {name} M5</b>\n\nBei: {price:.4f}\nRSI: {rsi:.1f}\n🎯 TP: {price+tp_dist:.4f}\n🛑 SL: {price-sl_dist:.4f}\n🔥 Confidence: {conf}%\n🕒 Muda: {now}\n\nMWAKI-PRO")
+            elif rsi > 70 and price < ema:
+                conf = min(int(70 + (rsi - 70)), 92)
+                send(f"🔴 <b>SELL - {name} M5</b>\n\nBei: {price:.4f}\nRSI: {rsi:.1f}\n🎯 TP: {price-tp_dist:.4f}\n🛑 SL: {price+sl_dist:.4f}\n🔥 Confidence: {conf}%\n🕒 Muda: {now}\n\nMWAKI-PRO")
+            else:
+                print(f"WAIT {name} RSI {rsi:.1f}")
+        except Exception as e:
+            print(f"Error {name}: {e}")
 
-def main():
-    app = ApplicationBuilder().token(TOKEN).build()
-    app.add_handler(CommandHandler("start", start))
-    app.add_handler(CommandHandler("pairs", pairs))
-    app.add_handler(CommandHandler("signal", signal))
-    print("Bot inaanza...")
-    app.run_polling()
+def auto_loop():
+    while True:
+        check_all()
+        time.sleep(300)
+
+@app.route("/")
+def home():
+    return "MWAKI-PRO Bot is Live!"
+
+@app.route("/start")
+def start():
+    threading.Thread(target=auto_loop, daemon=True).start()
+    return "Bot Started"
 
 if __name__ == "__main__":
-    main()
+    app.run(host="0.0.0.0", port=10000)
